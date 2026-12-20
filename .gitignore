@@ -1,7 +1,0 @@
-_pycache__/
-*.py[cod]
-*.bin
-.venv/
-venv/
-.env
-__pycache__/
