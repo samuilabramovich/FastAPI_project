@@ -7,7 +7,7 @@ from app.schemas import Review as ReviewSchema, ReviewCreate
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.db_depends import get_async_db
 from app.models.users import User as UserModel
-from app.auth import get_current_buyer
+from app.auth import get_current_buyer, get_current_user
 from app.services.rating import update_product_rating
 
 router = APIRouter(
@@ -59,3 +59,39 @@ async def create_review(
     await db.refresh(product_review)
 
     return product_review
+
+@router.delete("/{review_id}", status_code=status.HTTP_200_OK)
+async def delete_review(
+    review_id: int,
+    db: AsyncSession = Depends(get_async_db),
+    current_user: UserModel = Depends(get_current_user)
+):
+    stmt = (
+    select(ReviewModel)
+    .where(
+        ReviewModel.is_active == True,
+        ReviewModel.id == review_id)
+    )
+
+    review = await db.scalar(stmt)
+
+    if review is None:
+        raise HTTPException(status_code=404, detail="Review not found")
+
+    if current_user.role != "admin" and review.user_id != current_user.id:
+        raise HTTPException(status_code=403, detail="Access denied")
+
+    await db.execute(
+       update(ReviewModel)
+       .where(ReviewModel.id == review_id)
+       .values(is_active = False)
+    )
+
+    await update_product_rating(db=db, product_id=review.product_id)
+
+    await db.commit()
+
+    return {"message": "Review deleted"}
+
+
+
